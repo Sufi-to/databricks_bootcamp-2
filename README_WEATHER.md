@@ -39,7 +39,9 @@ ORDER BY embedding <=> query_vector
 - `lakebase.py` — psycopg2 connection helper and weather DDL.
 - `weather_embeddings.py` — shared chunking/model/vector helpers.
 - `ingest_weather_embeddings.py` — reusable Part 2 ingestion logic and local CLI.
-- `ingest_weather_embeddings.ipynb` — Databricks notebook and job entry point.
+- `notebooks/ingest_weather_embeddings.py` — Databricks notebook and job entry point.
+- `setup_secrets.py` — validates and stores the native-password Lakebase URL.
+- `databricks.yml` and `resources/` — optional scheduled Workflow bundle.
 - `app.py` — `/weather/sync` and `/weather/search`.
 - `app.yaml` — Databricks Apps runtime settings.
 - `requirements.txt` — shared Databricks App and serverless job dependencies.
@@ -115,7 +117,7 @@ This package follows the reference repo convention:
 
 - Secret scope: `database`
 - Secret key: `lakebase-url`
-- Secret value: your full Lakebase PostgreSQL connection URL
+- Secret value: your full native-password Lakebase PostgreSQL connection URL
 
 Example shape:
 
@@ -123,7 +125,9 @@ Example shape:
 postgresql://ROLE:PASSWORD@HOST:5432/databricks_postgres?sslmode=require
 ```
 
-`lakebase.py` also supports a direct `LAKEBASE_URL` environment variable for local use.
+Do not store a generated OAuth token in this secret; those credentials expire.
+Run `setup_secrets.py` to validate and store the URL. `lakebase.py` also supports
+a direct `LAKEBASE_URL` environment variable for local use.
 
 ## 3. Deploy the Databricks App
 
@@ -132,8 +136,10 @@ In Databricks:
 1. Create/open a Git folder containing these files.
 2. Go to **Apps** and create a Custom app.
 3. Select the folder as the app source.
-4. Deploy.
-5. Test `/healthz`.
+4. Add secret `database/lakebase-url` as an App resource with **Can read** and
+   resource key `lakebase_url`.
+5. Deploy.
+6. Test `/healthz`, then `/weather/stats` to verify Lakebase.
 
 The app uses `requirements.txt` during deployment and `app.yaml` starts the Flask application with `python app.py`. `app.py` binds to `0.0.0.0` and uses Databricks' runtime-provided `DATABRICKS_APP_PORT`.
 
@@ -175,13 +181,13 @@ GET /weather/stats
 
 Use a **Lakeflow Job → Notebook task**:
 
-- Notebook: `ingest_weather_embeddings.ipynb`
+- Notebook: `notebooks/ingest_weather_embeddings.py`
 - Compute: Serverless
 - Parameters: `limit=500`, `batch_size=32`
 
-The notebook installs the shared `requirements.txt` with `%pip`, restarts Python,
-and then imports the reusable ingestion functions. The job's **Run as** identity
-must have permission to read the `database` secret scope.
+The notebook installs its packages with `%pip`, restarts Python, and contains the
+complete ingestion flow in visible cells. The job's **Run as** identity must have
+permission to read the `database` secret scope.
 
 Run the task once after `/weather/sync`.
 
@@ -299,8 +305,9 @@ LIMIT 10;
 2. City/state geocoding adds a second external service; coordinate input is simpler.
 3. Free Edition outbound internet restrictions can affect the NWS/geocoder/model download.
 4. The app uses CPU inference, which is sufficient for MiniLM and small homework batches.
-5. A production version would move embedding refresh to a scheduled job and use OAuth
-   Lakebase credentials rather than a static password role.
+5. The included scheduled job uses the same native-password secret as the App. A
+   production deployment should prefer a managed Lakebase database resource with
+   automatic OAuth credential rotation.
 
 
 ## Browser UI
@@ -312,4 +319,4 @@ The Databricks App now serves a dashboard at `/`. It provides:
 - semantic retrieval through `/weather/search`
 - recent Lakebase document inspection through `/weather/documents`
 
-The interface uses local files under `templates/` and `static/`; there are no CDN dependencies. Part 2 remains a Databricks Job: run `ingest_weather_embeddings.ipynb` after syncing and before searching.
+The interface uses local files under `templates/` and `static/`; there are no CDN dependencies. Part 2 remains a Databricks Job: run `notebooks/ingest_weather_embeddings.py` after syncing and before searching.

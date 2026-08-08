@@ -1,0 +1,26 @@
+resources:
+  jobs:
+    weather_embeddings_job:
+      name: "[${bundle.target}] Weather Embedding Ingestion"
+      description: "Embed new or changed weather_documents rows into Lakebase pgvector."
+      max_concurrent_runs: 1
+
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED
+
+      tasks:
+        - task_key: ingest_weather_embeddings
+          notebook_task:
+            notebook_path: ../notebooks/ingest_weather_embeddings.py
+            base_parameters:
+              documents_table: "weather_documents"
+              embeddings_table: "weather_embeddings"
+              embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+              limit: "500"
+              batch_size: "32"
+              chunk_size: "800"
+              chunk_overlap: "100"
+              secret_scope: "database"
+              secret_key: "lakebase-url"

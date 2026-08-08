@@ -15,6 +15,7 @@ import logging
 import os
 import re
 from contextlib import contextmanager
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import psycopg2
 from databricks.sdk import WorkspaceClient
@@ -39,6 +40,34 @@ WEATHER_DOCUMENTS_TABLE = _identifier(_WEATHER_DOCUMENTS_TABLE)
 WEATHER_EMBEDDINGS_TABLE = _identifier(_WEATHER_EMBEDDINGS_TABLE)
 
 
+def _validated_lakebase_url(value: str) -> str:
+    """Validate the static native-password connection URL used by this project."""
+    url = value.strip()
+    parsed = urlsplit(url)
+
+    if parsed.scheme not in {"postgres", "postgresql"}:
+        raise RuntimeError("LAKEBASE_URL must use the postgresql:// URL scheme.")
+    if not parsed.hostname or not parsed.username or parsed.password is None:
+        raise RuntimeError(
+            "LAKEBASE_URL must include a host, native Postgres role, and password."
+        )
+    if not parsed.path.lstrip("/"):
+        raise RuntimeError("LAKEBASE_URL must include the Lakebase database name.")
+
+    password = unquote(parsed.password)
+    if password.startswith("eyJ"):
+        raise RuntimeError(
+            "LAKEBASE_URL appears to contain a temporary OAuth token. Create a native "
+            "Postgres password role in Lakebase and replace database/lakebase-url."
+        )
+
+    sslmode = parse_qs(parsed.query).get("sslmode", [])
+    if "require" not in sslmode:
+        raise RuntimeError("LAKEBASE_URL must include ?sslmode=require.")
+
+    return url
+
+
 def _lakebase_url() -> str:
     """
     Resolve the Lakebase connection URL.
@@ -52,14 +81,15 @@ def _lakebase_url() -> str:
     """
     direct_url = os.environ.get("LAKEBASE_URL")
     if direct_url:
-        return direct_url
+        return _validated_lakebase_url(direct_url)
 
     scope = os.environ.get("LAKEBASE_SECRET_SCOPE", "database")
     key = os.environ.get("LAKEBASE_SECRET_KEY", "lakebase-url")
 
     w = WorkspaceClient()
     secret = w.secrets.get_secret(scope=scope, key=key)
-    return base64.b64decode(secret.value).decode("utf-8")
+    url = base64.b64decode(secret.value).decode("utf-8")
+    return _validated_lakebase_url(url)
 
 
 @contextmanager
