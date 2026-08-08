@@ -1,0 +1,8 @@
+# Shared dependencies for the Databricks App and embedding job.
+# Databricks Apps use Python 3.11 for pip-based apps.
+databricks-sdk>=0.30.0
+psycopg2-binary>=2.9.9
+flask>=3.0.3
+requests>=2.32.3
+sentence-transformers==5.6.1
+numpy>=1.26,<3

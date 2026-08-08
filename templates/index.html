@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Weather Intelligence semantic search powered by NWS, Lakebase, pgvector, and MiniLM embeddings.">
+  <title>Weather Intelligence</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Weather Intelligence home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img">
+            <path d="M15 31.5h20.5a7.5 7.5 0 0 0 .6-15 12.5 12.5 0 0 0-23.8 3.7A5.8 5.8 0 0 0 15 31.5Z" fill="currentColor" opacity=".23"/>
+            <path d="M14.6 30.2h20.5a6.2 6.2 0 1 0-.1-12.4 11.1 11.1 0 0 0-21.4 3.4 4.6 4.6 0 0 0 1 9Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 35.5 18.5 40M29 35.5 26.5 40" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>
+          <strong>Weather Intelligence</strong>
+          <small>Lakebase semantic retrieval</small>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <span id="healthBadge" class="status-pill neutral"><span class="status-dot"></span>Checking app</span>
+        <a class="icon-link" href="/healthz" target="_blank" rel="noreferrer">API health</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">NWS → Lakebase → pgvector</span>
+          <h1>Search weather by meaning, not keywords.</h1>
+          <p>Harvest forecast narratives and active alerts, embed them with MiniLM, and retrieve the most semantically relevant weather chunks from Lakebase.</p>
+          <div class="hero-meta">
+            <span>{{ embedding_model }}</span>
+            <span>384 dimensions</span>
+            <span>Cosine similarity</span>
+          </div>
+        </div>
+        <div class="pipeline-card" aria-label="Pipeline overview">
+          <div class="pipeline-step active">
+            <span>1</span>
+            <div><strong>Sync</strong><small>NWS documents</small></div>
+          </div>
+          <div class="pipeline-line"></div>
+          <div class="pipeline-step">
+            <span>2</span>
+            <div><strong>Embed</strong><small>Databricks Job</small></div>
+          </div>
+          <div class="pipeline-line"></div>
+          <div class="pipeline-step">
+            <span>3</span>
+            <div><strong>Search</strong><small>pgvector cosine</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="stats-grid" aria-label="Pipeline statistics">
+        <article class="stat-card">
+          <div class="stat-label">Documents</div>
+          <div id="statDocuments" class="stat-value">—</div>
+          <div class="stat-note">Normalized NWS records</div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-label">Forecasts</div>
+          <div id="statForecasts" class="stat-value">—</div>
+          <div class="stat-note">Narrative forecast periods</div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-label">Alerts</div>
+          <div id="statAlerts" class="stat-value">—</div>
+          <div class="stat-note">Active watches & warnings</div>
+        </article>
+        <article class="stat-card accent">
+          <div class="stat-label">Embeddings</div>
+          <div id="statEmbeddings" class="stat-value">—</div>
+          <div class="stat-note">Searchable vector chunks</div>
+        </article>
+      </section>
+
+      <section class="workspace-grid">
+        <article class="panel sync-panel">
+          <div class="panel-header">
+            <div>
+              <span class="section-kicker">Step 1</span>
+              <h2>Sync weather data</h2>
+              <p>Coordinates are recommended on Databricks Free Edition because they avoid a separate geocoding request.</p>
+            </div>
+          </div>
+
+          <form id="syncForm">
+            <div id="locationRows" class="location-list"></div>
+            <div class="form-toolbar">
+              <button id="addLocationBtn" type="button" class="button secondary">+ Add location</button>
+              <label class="inline-field">
+                <span>Limit / location</span>
+                <input id="syncLimit" type="number" min="1" max="100" value="50">
+              </label>
+            </div>
+            <button id="syncButton" type="submit" class="button primary full-width">
+              <span class="button-text">Sync weather</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </form>
+
+          <div id="syncMessage" class="message hidden" role="status"></div>
+
+          <div class="job-callout">
+            <div class="job-icon" aria-hidden="true">2</div>
+            <div>
+              <strong>Then run the embedding job</strong>
+              <p>Run <code>ingest_weather_embeddings.py</code> as your Databricks serverless Python task before semantic search.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel search-panel">
+          <div class="panel-header">
+            <div>
+              <span class="section-kicker">Step 3</span>
+              <h2>Semantic weather search</h2>
+              <p>Describe the situation naturally. Results are ranked by cosine similarity against embedded NWS text.</p>
+            </div>
+          </div>
+
+          <form id="searchForm" class="search-form">
+            <label class="field large-field">
+              <span>Search query</span>
+              <textarea id="searchQuery" rows="3" placeholder="e.g. flash flood risk this weekend" required></textarea>
+            </label>
+            <div class="search-options">
+              <label class="field">
+                <span>Source</span>
+                <select id="sourceType">
+                  <option value="">All sources</option>
+                  <option value="forecast">Forecasts</option>
+                  <option value="alert">Alerts</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Top K</span>
+                <input id="topK" type="number" min="1" max="20" value="5">
+              </label>
+            </div>
+            <div class="query-chips" aria-label="Example searches">
+              <button type="button" data-query="flash flood risk this weekend">Flash flood risk</button>
+              <button type="button" data-query="strong winds and severe thunderstorms">Severe storms</button>
+              <button type="button" data-query="hot and sunny outdoor weather">Hot & sunny</button>
+            </div>
+            <button id="searchButton" type="submit" class="button primary full-width">
+              <span class="button-text">Search weather intelligence</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </form>
+        </article>
+      </section>
+
+      <section class="panel results-panel">
+        <div class="panel-header result-heading">
+          <div>
+            <span class="section-kicker">Results</span>
+            <h2>Semantic matches</h2>
+          </div>
+          <div id="resultMeta" class="result-meta">Run a search to see ranked matches.</div>
+        </div>
+        <div id="searchMessage" class="message hidden" role="status"></div>
+        <div id="resultsList" class="results-list">
+          <div class="empty-state">
+            <div class="empty-icon">⌕</div>
+            <h3>No search yet</h3>
+            <p>Sync weather, run the embedding job, then search with a natural-language weather question.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel documents-panel">
+        <div class="panel-header result-heading">
+          <div>
+            <span class="section-kicker">Lakebase</span>
+            <h2>Recent documents</h2>
+            <p>Latest normalized weather records currently stored in <code>weather_documents</code>.</p>
+          </div>
+          <button id="refreshDocumentsBtn" type="button" class="button secondary compact">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Location</th>
+                <th>Headline</th>
+                <th>Effective</th>
+                <th>Narrative preview</th>
+              </tr>
+            </thead>
+            <tbody id="documentsBody">
+              <tr><td colspan="5" class="table-empty">Loading documents…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Weather Intelligence Homework</span>
+      <span>NWS · Lakebase · pgvector · MiniLM</span>
+    </footer>
+  </div>
+
+  <template id="locationRowTemplate">
+    <div class="location-row">
+      <label class="field location-name">
+        <span>Location name</span>
+        <input type="text" data-field="name" placeholder="Chicago, IL" required>
+      </label>
+      <label class="field coordinate-field">
+        <span>Latitude</span>
+        <input type="number" data-field="lat" step="any" min="-90" max="90" placeholder="41.8781" required>
+      </label>
+      <label class="field coordinate-field">
+        <span>Longitude</span>
+        <input type="number" data-field="lon" step="any" min="-180" max="180" placeholder="-87.6298" required>
+      </label>
+      <button type="button" class="remove-location" aria-label="Remove location">×</button>
+    </div>
+  </template>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
