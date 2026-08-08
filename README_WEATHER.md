@@ -13,7 +13,7 @@ NWS /points -> NWS alerts + forecast detailedForecast
         v
 weather_documents (Lakebase/Postgres)
         |
-        |  python ingest_weather_embeddings.py
+        |  Databricks notebook job
         v
 800-char chunks, 100-char overlap
         |
@@ -38,7 +38,8 @@ ORDER BY embedding <=> query_vector
 - `weather_client.py` — NWS client and normalization.
 - `lakebase.py` — psycopg2 connection helper and weather DDL.
 - `weather_embeddings.py` — shared chunking/model/vector helpers.
-- `ingest_weather_embeddings.py` — Part 2 batch ingestion script.
+- `ingest_weather_embeddings.py` — reusable Part 2 ingestion logic and local CLI.
+- `ingest_weather_embeddings.ipynb` — Databricks notebook and job entry point.
 - `app.py` — `/weather/sync` and `/weather/search`.
 - `app.yaml` — Databricks Apps runtime settings.
 - `requirements.txt` — shared Databricks App and serverless job dependencies.
@@ -97,7 +98,7 @@ which prevents stale chunks from remaining searchable.
 # Databricks Free Edition deployment
 
 Free Edition is serverless-only and quota-limited. Keep this project small:
-one App and one manual/serverless Python task is enough.
+one App and one serverless notebook task is enough.
 
 ## 1. Put the files in your Git repository
 
@@ -172,18 +173,15 @@ GET /weather/stats
 
 ## 5. Run Part 2 on Databricks Free Edition
 
-Use a **Lakeflow Job → Python script task**:
+Use a **Lakeflow Job → Notebook task**:
 
-- Script: `ingest_weather_embeddings.py`
+- Notebook: `ingest_weather_embeddings.ipynb`
 - Compute: Serverless
-- Add the shared dependency file `requirements.txt`
+- Parameters: `limit=500`, `batch_size=32`
 
-Databricks lets serverless Python-script tasks use requirements files stored in
-Workspace files/Git folders. In the job Environment and Libraries settings, add:
-
-```text
--r /Workspace/.../your-git-folder/requirements.txt
-```
+The notebook installs the shared `requirements.txt` with `%pip`, restarts Python,
+and then imports the reusable ingestion functions. The job's **Run as** identity
+must have permission to read the `database` secret scope.
 
 Run the task once after `/weather/sync`.
 
@@ -314,4 +312,4 @@ The Databricks App now serves a dashboard at `/`. It provides:
 - semantic retrieval through `/weather/search`
 - recent Lakebase document inspection through `/weather/documents`
 
-The interface uses local files under `templates/` and `static/`; there are no CDN dependencies. Part 2 remains a Databricks Job: run `ingest_weather_embeddings.py` after syncing and before searching.
+The interface uses local files under `templates/` and `static/`; there are no CDN dependencies. Part 2 remains a Databricks Job: run `ingest_weather_embeddings.ipynb` after syncing and before searching.

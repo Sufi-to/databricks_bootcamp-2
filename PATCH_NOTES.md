@@ -10,6 +10,7 @@ a separate app:
    - `weather_client.py`
    - `weather_embeddings.py`
    - `ingest_weather_embeddings.py`
+   - `ingest_weather_embeddings.ipynb`
    - `sql/01_weather_schema.sql`
    - `README_WEATHER.md`
 

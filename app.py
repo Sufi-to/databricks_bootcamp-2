@@ -188,7 +188,7 @@ def sync_weather():
             "locations": locations,
             "limit_per_location": limit,
             "errors": errors,
-            "next_step": "Run ingest_weather_embeddings.py before /weather/search.",
+            "next_step": "Run ingest_weather_embeddings.ipynb before /weather/search.",
         }
     )
 
@@ -233,7 +233,7 @@ def search_weather():
                 "top_k": top_k,
                 "results": [],
                 "message": (
-                    "weather_embeddings is empty. Run ingest_weather_embeddings.py "
+                    "weather_embeddings is empty. Run ingest_weather_embeddings.ipynb "
                     "after syncing weather documents."
                 ),
             }
